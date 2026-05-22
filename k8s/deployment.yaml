@@ -1,0 +1,133 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-system-api
+  labels:
+    app: notification-system
+    component: api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: notification-system
+      component: api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: notification-system
+        component: api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: notification-system:dev
+          imagePullPolicy: IfNotPresent
+          args: ["uvicorn", "src.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: notification-system-config
+            - secretRef:
+                name: notification-system-secrets
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# Worker/consumer deployment — same image, alternate command.
+# The application is currently a single FastAPI process that hosts the
+# in-memory pipeline (event publisher, processor, delivery manager) inside
+# the API container. When a dedicated consumer entry point is added
+# (e.g. `python -m src.workers.consumer`) this Deployment is the place to
+# wire it in. Kept here as a scale-out scaffold; replicas=0 keeps it inert
+# until that entry point exists.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-system-worker
+  labels:
+    app: notification-system
+    component: worker
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: notification-system
+      component: worker
+  template:
+    metadata:
+      labels:
+        app: notification-system
+        component: worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: notification-system:dev
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "src.system"]
+          envFrom:
+            - configMapRef:
+                name: notification-system-config
+            - secretRef:
+                name: notification-system-secrets
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

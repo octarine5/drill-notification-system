@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notification-system-config
+  labels:
+    app: notification-system
+data:
+  # App config (read by the application via env vars). Backing dep endpoints
+  # use Kubernetes DNS names of the in-cluster services defined alongside.
+  APP_ENV: "production"
+  LOG_LEVEL: "INFO"
+  API_HOST: "0.0.0.0"
+  API_PORT: "8000"
+  # Kafka (broker) — placeholder reachable at the bootstrap Service.
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+  KAFKA_TOPIC_EVENTS: "events"
+  # Redis (cache / dedup / rate-limit)
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  # Postgres
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "notifications"
+  POSTGRES_USER: "notifications"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: notification-system-secrets
+  labels:
+    app: notification-system
+type: Opaque
+stringData:
+  # Demo credentials only — replace with cluster-managed secrets in production.
+  POSTGRES_PASSWORD: "notifications"
+  REDIS_PASSWORD: ""
